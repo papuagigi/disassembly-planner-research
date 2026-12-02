@@ -1,0 +1,11 @@
+import Foundation
+import PDFKit
+import AppKit
+let a=CommandLine.arguments
+let doc=PDFDocument(url:URL(fileURLWithPath:a[1]))!
+let pg=doc.page(at:Int(a[2])!-1)!
+let b=pg.bounds(for:.mediaBox)
+let s=CGFloat(3)
+let img=pg.thumbnail(of:NSSize(width:b.width*s,height:b.height*s),for:.mediaBox)
+let rep=NSBitmapImageRep(data:img.tiffRepresentation!)!
+try! rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:a[3]))

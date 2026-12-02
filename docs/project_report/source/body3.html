@@ -1,0 +1,147 @@
+<h2 id="s7">7. 실험 설계: 같은 planner로 두 실험을 했다</h2>
+<p class="ans"><b>이 절의 답.</b> 제출 실험(v7.3)은 어려운 CAD 4종, 추가 실험(v7.4)은 쉬운 CAD 12종을 반복해서 쓴다. planner의 code는 같고, 평가 CAD와 반복 횟수가 다르다.</p>
+<h3>7-1. 두 실험의 관계</h3>
+<p>제출 실험은 경진대회에 낸 발표자료의 실험이다. 추가 실험은 그 발표자료를 완성한 뒤에 실행했고, 제출한 발표자료에는 들어 있지 않다. 추가 실험의 planner 파일은 제출 실험 파일을 그대로 복사한 것이다(출력 경로 7줄만 다름).</p>
+<div class="tw"><table><thead><tr><th>항목</th><th>제출 실험 (v7.3)</th><th>추가 실험 (v7.4)</th></tr></thead><tbody>
+<tr><th>실행일</th><td>2026-10-21</td><td>2026-10-21, 독립 replay는 2026-11-18</td></tr>
+<tr><th>CAD</th><td>11부품 1종, 9부품 3종</td><td>5·6·7부품 각 4종, 모두 12종</td></tr>
+<tr><th>필요한 제거 수</th><td>8~10개</td><td>4~6개</td></tr>
+<tr><th>에피소드</th><td>평가 56회 (개발 검증 24회는 별도)</td><td>평가 180회</td></tr>
+<tr><th>조건별 반복</th><td>CAD마다 1~2회</td><td>CAD마다 3회</td></tr>
+<tr><th>범용 SKILL.md</th><td>S3(주 분석), S5(탐색적 비교)</td><td>S5</td></tr>
+<tr><th>조립체별 SKILL.md가 없는 2차 시도 대조군</th><td>있음 (A, B, C)</td><td>없음</td></tr>
+<tr><th>CAD 후보 → 선정</th><td>92종 검토 → 4종</td><td>75종 검토 → 12종</td></tr>
+<tr><th>결과가 드러나는 지표</th><td>성공률과 검사 수</td><td>검사 수 (성공률은 모두 100%)</td></tr>
+</tbody></table></div>
+<p class="note"><b>S5는 불승인된 버전이다.</b> 제출 실험의 개발 검증에서 사전에 정한 승인 규칙을 통과하지 못했다(8-5절). 그래서 제출 실험의 주 분석은 S3다. 추가 실험은 이 사실을 알고 결과를 보기 전에 S5를 골랐다.</p>
+<h3>7-2. 평가 CAD 16종</h3>
+<figure id="gal"><div class="g4">%%gallery%%</div><figcaption><b>그림 ##. 평가 CAD.</b> 이 작업 공간에서 한 번도 열지 않은 ASAP 데이터셋 CAD에서 골랐다. 회색이 고정 부품이다. 고정 부품은 부품을 하나씩(무거운 것부터) 고정해 보면서 시작 상태가 안정한 첫 경우로 정했고, planner 결과는 쓰지 않았다. 완전 분해 경로가 있는지 미리 확인했지만 그 경로를 planner에게 주지 않았다.</figcaption></figure>
+<h3>7-3. 절차와 예산</h3>
+<figure id="protocol">%%svg:protocol%%<figcaption><b>그림 ##. CAD 1종의 실험 절차.</b> 2차 시도도 조립체를 처음 상태로 되돌려 시작한다. B와 C에서 1차와 2차의 차이는 조립체별 SKILL.md가 있는지뿐이다. 제출 실험은 1차에서 범용 SKILL.md S3과 S5를 모두 쓰고, 조립체별 SKILL.md도 각각 만들었다.</figcaption></figure>
+<div class="tw"><table><thead><tr><th>항목</th><th>설정 (두 실험, 모든 조건 동일)</th></tr></thead><tbody>
+<tr><th>모델</th><td>gpt-6-luna, reasoning low. 가중치를 학습하지 않는다.</td></tr>
+<tr><th>에피소드 예산</th><td>모델 호출 최대 8회, 물리 검사 최대 240회, 900초, 메모리 8 GiB</td></tr>
+<tr><th>성공 기준</th><td>예산 안에서 고정 부품 1개만 남기면 성공</td></tr>
+<tr><th>주 지표</th><td>성공률, 낭비 검사 수. 보조 지표: token, 시간</td></tr>
+<tr><th>결과 고정</th><td>결과를 보기 전에 code, SKILL.md, CAD 목록, 규칙의 hash를 저장했다. 시작한 에피소드는 다시 돌리지 않았고 모두 보고한다.</td></tr>
+</tbody></table></div>
+<p class="say"><b>발표 문장.</b> "같은 planner를 어려운 조립체 4종과 쉬운 조립체 12종에서 시험했습니다. 규칙은 결과를 보기 전에 고정했습니다."</p>
+
+<h2 id="s8">8. 결과: 같은 조립체에서는 분명했고, 처음 보는 조립체에서는 일정하지 않았다</h2>
+<p class="ans"><b>이 절의 답.</b> 조립체별 SKILL.md를 쓴 2차 시도는 두 실험에서 96회 모두 성공했고 94회는 낭비 검사가 0회였다. 범용 SKILL.md의 효과는 CAD마다 방향이 달랐다.</p>
+<h3>8-1. 같은 조립체를 다시 분해할 때</h3>
+<p>@compare는 같은 조건 B의 1차와 2차 시도다. 달라진 것은 조립체별 SKILL.md뿐이다.</p>
+<figure id="compare"><img src="%%img:compare.gif%%" alt="왼쪽 1차 시도는 검사 21회, 오른쪽 2차 시도는 검사 6회로 자동차를 분해하는 장면"><figcaption><b>그림 ##. 1차 시도 B(검사 21회)와 2차 시도 B(검사 6회) (움직이는 그림).</b> 아래 칸은 검사 결과다. 저장된 상태를 다시 그린 simulation 장면이다. 이 CAD의 Recorded sequence는 1차 A의 기록(16회)에서 왔다. 이 CAD는 B의 감소 폭이 12종 중 공동 2위인 예이므로 전체 결과는 @strip과 @dumb을 본다.</figcaption></figure>
+<h4>추가 실험 (CAD 12종 × 3회, 조건마다 36회)</h4>
+<figure id="strip">%%svg:strip%%<figcaption><b>그림 ##. 조건별 낭비 검사 수.</b> 점 하나가 에피소드 1회(조건마다 36개), 검은 선이 중앙값, 옅은 띠가 가운데 50%다. 속이 빈 점은 1차, 채운 점은 2차 시도다. 2차 B는 36회 중 35회, 2차 C는 36회 모두 0회다. 다섯 조건 모두 36/36 성공(Wilson 95% 구간 [0.904, 1.0])이라 성공률로는 차이가 보이지 않는다.</figcaption></figure>
+<figure id="dumb">%%svg:dumb12%%<figcaption><b>그림 ##. CAD별 1차 → 2차 낭비 검사 수(3회 평균).</b> B는 12종 중 10종, C는 11종에서 줄었고 나머지는 1차에서 이미 0회여서 같다. 늘어난 CAD는 없다. 차이의 중앙값은 <span class="nb">B −5.5회, C −8.3회</span>다(Wilcoxon p = 0.002, 0.001. 보조 지표).</figcaption></figure>
+<h4>제출 실험 (CAD 4종)</h4>
+<div class="tw"><table><thead><tr><th>2차 시도 조건</th><th class="n">성공</th><th class="n">02260<br>(제거 10개)</th><th class="n">02991<br>(8개)</th><th class="n">05879<br>(8개)</th><th class="n">03937<br>(8개)</th></tr></thead><tbody>
+<tr><th>B + 조립체별 (S3, 2회)</th><td class="n">8/8</td><td class="n min">10, 10</td><td class="n ok">10, 8</td><td class="n min">8, 8</td><td class="n min">8, 8</td></tr>
+<tr><th>C + 조립체별 (S3, 2회)</th><td class="n">8/8</td><td class="n min">10, 10</td><td class="n min">8, 8</td><td class="n min">8, 8</td><td class="n min">8, 8</td></tr>
+<tr><th>B + 조립체별 (S5, 1회)</th><td class="n">4/4</td><td class="n min">10</td><td class="n min">8</td><td class="n min">8</td><td class="n min">8</td></tr>
+<tr><th>C + 조립체별 (S5, 1회)</th><td class="n">4/4</td><td class="n min">10</td><td class="n min">8</td><td class="n min">8</td><td class="n min">8</td></tr>
+<tr><th>A (SKILL.md 없음)</th><td class="n">3/4</td><td class="n ng">실패 1/10</td><td class="n min">8</td><td class="n ok">50</td><td class="n ok">9</td></tr>
+<tr><th>B (S3만)</th><td class="n">3/4</td><td class="n ok">19</td><td class="n ok">22</td><td class="n ng">실패 1/8</td><td class="n ok">15</td></tr>
+<tr><th>C (S3만)</th><td class="n">3/4</td><td class="n ng">실패 3/10</td><td class="n min">8</td><td class="n ok">62</td><td class="n ok">77</td></tr>
+</tbody></table></div>
+<p>열 이름은 CAD 이름에서 <code>asap_</code>를 뺀 번호다. 표의 수는 물리 검사 수다. 진한 초록은 최소 검사 수, 옅은 초록은 성공, 빨강은 실패(제거한 부품 수/필요한 제거 수)다. 조립체별 SKILL.md가 있으면 24/24 성공, 없으면 9/12 성공이다. @hard는 가장 느린 11부품 CAD를 최소 검사로 끝낸 예다.</p>
+<figure id="hard"><img class="sm" src="%%img:hard.gif%%" alt="11부품 조립체를 10번의 검사로 모두 분해하는 장면"><figcaption><b>그림 ##. <code>asap_02260</code>(11부품)의 2차 시도 B(S5 + 조립체별 SKILL.md) (움직이는 그림).</b> 검사 10회로 10개를 모두 뺐다. 이 CAD는 검사가 느리다(제출 실험 347회의 중앙값 7.1초, 최대 194.3초). SKILL.md가 없는 A는 1차·2차 모두 900초 안에 끝내지 못했다.</figcaption></figure>
+<h3>8-2. 처음 보는 조립체를 분해할 때</h3>
+<div class="tw"><table><thead><tr><th>제출 실험 1차 시도</th><th class="n">성공</th><th class="n">02260</th><th class="n">02991</th><th class="n">05879</th><th class="n">03937</th><th class="n">평균 token</th></tr></thead><tbody>
+<tr><th>A (SKILL.md 없음)</th><td class="n">3/4</td><td class="n ng">실패 3/10</td><td class="n min">8</td><td class="n ok">17</td><td class="n ok">54</td><td class="n">24,820.5</td></tr>
+<tr><th>B (S3)</th><td class="n">3/4</td><td class="n ok">43</td><td class="n ng">실패 0/8</td><td class="n min">8</td><td class="n ok">76</td><td class="n">48,115</td></tr>
+<tr><th>C (S3)</th><td class="n">4/4</td><td class="n ok">29</td><td class="n min">8</td><td class="n ok">56</td><td class="n ok">68</td><td class="n">127,295</td></tr>
+<tr><th>B (S5, 탐색)</th><td class="n">3/4</td><td class="n ng">실패 3/10</td><td class="n min">8</td><td class="n min">8</td><td class="n ok">19</td><td class="n">48,528.5</td></tr>
+<tr><th>C (S5, 탐색)</th><td class="n">4/4</td><td class="n ok">35</td><td class="n min">8</td><td class="n ok">15</td><td class="n ok">55</td><td class="n">98,572</td></tr>
+</tbody></table></div>
+<figure id="dumbab">%%svg:dumbAB%%<figcaption><b>그림 ##. 추가 실험 1차 시도의 A, B, C 비교.</b> 왼쪽은 A → B, 오른쪽은 B → C다. B는 A보다 8종에서 줄고 4종에서 늘었다. C는 B보다 4종에서 적고 7종에서 많으며 1종은 같다. 방향이 일정하지 않다.</figcaption></figure>
+<h3>8-3. 구조 비교: B와 C</h3>
+<ul>
+<li><b>제출 실험(어려운 CAD):</b> 범용 SKILL.md(S3, S5)를 쓴 1차 시도에서 C는 8/8, B는 6/8 성공했다. B의 실패 1회는 LLM이 쓴 code가 실행 환경의 제한에 걸린 것이고, 1회는 시간 초과다.</li>
+<li><b>추가 실험(쉬운 CAD):</b> 모두 성공해 성공률 비교가 되지 않는다. 낭비 검사 중앙값은 B 6회, C 8회다.</li>
+</ul>
+<h3>8-4. 비용: token과 시간</h3>
+<figure id="tok">%%svg:tokens%%<figcaption><b>그림 ##. 추가 실험의 에피소드당 token 중앙값(조건마다 36회).</b> 1차 C가 가장 많다. 2차 C는 막히는 곳이 없어 순위를 다시 묻지 않으므로 1차보다 준다(모델 호출 중앙값 3회 → 2회). 2차 B는 조립체별 SKILL.md가 prompt에 더해져 조금 는다.</figcaption></figure>
+<div class="tw"><table><thead><tr><th>추가 실험 시간 중앙값 (초)</th><th class="n">1차 A</th><th class="n">1차 B</th><th class="n">1차 C</th><th class="n">2차 B</th><th class="n">2차 C</th></tr></thead><tbody>
+<tr><th>전체</th><td class="n">30.2</td><td class="n">35.5</td><td class="n">40.1</td><td class="n">31.9</td><td class="n">24.3</td></tr>
+<tr><th>모델 / 나머지(물리 검사·host)</th><td class="n">10.7 / 17.9</td><td class="n">18.6 / 17.7</td><td class="n">21.7 / 16.7</td><td class="n">20.2 / 10.8</td><td class="n">13.9 / 11.1</td></tr>
+</tbody></table></div>
+<p>제출 실험의 2차 시도에서는 조립체별 SKILL.md가 있을 때 평균 시간이 B 325초 → 137초, C 300초 → 137초였다(없음 각 4회, 있음 각 12회. 900초 시간 초과 포함).</p>
+<h3>8-5. 범용 SKILL.md S5가 승인되지 않은 이유</h3>
+<p>S5의 개발 검증은 CAD 4종 × 3조건 × 2회 = 24 에피소드다. 사전 규칙은 "B나 C가 A보다 낫고, 둘 다 A보다 성공률이 낮지 않아야 한다"였다.</p>
+<div class="tw"><table><thead><tr><th>조건</th><th class="n">성공</th><th class="n">성공 에피소드의 검사 수 중앙값</th></tr></thead><tbody><tr><th>A (SKILL.md 없음)</th><td class="n">8/8</td><td class="n">23.5회</td></tr><tr><th>B (S5)</th><td class="n ng">6/8</td><td class="n">27회</td></tr><tr><th>C (S5)</th><td class="n">8/8</td><td class="n">24.5회</td></tr></tbody></table></div>
+<figure id="trap">%%svg:trap%%<figcaption><b>그림 ##. 개발 검증 CAD <code>asap_03674</code>에서 B가 두 번 모두 실패한 과정.</b> S5의 "처음 성공한 방향에 집중" 규칙에 예외가 없었다. 부품 0은 옆으로 먼저 빠져야 했다.</figcaption></figure>
+<h3>8-6. 결과를 믿을 수 있는가</h3>
+<div class="tw"><table><thead><tr><th>확인한 것</th><th>제출 실험</th><th>추가 실험</th></tr></thead><tbody>
+<tr><th>독립 replay: 모델 없이 기록된 행동을 다시 실행해 판정과 검사 수가 같은지 확인</th><td>평가 56/56, 개발 검증 24/24 일치 (검사 1,312회, 1,109회)</td><td>180/180 일치 (검사 2,081회)</td></tr>
+<tr><th>고정한 파일이 그대로인지 hash 확인</th><td>이상 없음 (21개)</td><td>이상 없음 (21개). <code>campaign74.py</code>는 실행 중 사용자 승인으로 한 번 수정</td></tr>
+<tr><th>같은 입력에서 3회의 검사 순서가 모두 같은 CAD 수</th><td>재지 않음</td><td>1차 A 0종, 1차 B 12종, 1차 C 1종, 2차 B 11종, 2차 C 12종 (12종 중)</td></tr>
+</tbody></table></div>
+<p class="note">replay는 물리 판정과 검사 수를 재현한다. LLM의 응답을 다시 만들지 않으므로 모델 행동의 재현성을 보여 주지는 않는다.</p>
+<p class="say"><b>발표 문장.</b> "같은 조립체가 다시 오면 헛된 검사가 거의 사라집니다. 처음 보는 조립체로의 일반화는 아직 근거가 약합니다."</p>
+
+<h2 id="s9">9. 해석과 한계: 무엇을 말할 수 있고, 무엇을 말할 수 없는가</h2>
+<p class="ans"><b>이 절의 답.</b> "한 번 성공한 순서를 SKILL.md로 남기면 같은 조립체에서 재현된다"까지 말할 수 있다. "SKILL.md가 새 조립체를 더 잘 풀게 한다"는 말할 수 없다.</p>
+<h3>9-1. 사실, 해석, 미확인</h3>
+<div class="tw"><table><thead><tr><th>구분</th><th>내용</th></tr></thead><tbody>
+<tr><th>확인한 사실</th><td>조립체별 SKILL.md를 쓴 2차 시도 96회가 모두 성공했고, 94회는 Recorded sequence와 똑같이 실행됐다. 물리 판정은 replay로 재현됐다. 범용 SKILL.md의 1차 효과는 CAD마다 방향이 달랐다. 경로 충돌 검사는 원본 mesh를, 안정성 검사는 원본과 최대 0.73 mm 다른 hull 묶음을 쓴다.</td></tr>
+<tr><th>해석</th><td>2차 시도의 이득은 주로 기록된 순서를 다시 쓴 데서 온다. 1차 B의 행동은 참고 code가 크게 정한다. 어려운 CAD에서는 탐색을 고정 DFS에 맡긴 C가 더 안정적일 수 있다(CAD 4종의 약한 근거).</td></tr>
+<tr><th>미확인</th><td>LLM 없이 기록 순서만 재생하는 조건, LLM 없는 탐색 baseline, 실패 기록만으로 만든 조립체별 SKILL.md, 10부품 이상 CAD의 반복 평가, 판정 기준값에 대한 민감도, 다른 모델, 실제 로봇.</td></tr>
+</tbody></table></div>
+<h3>9-2. 한계</h3>
+<div class="tw"><table><thead><tr><th>한계</th><th>내용</th></tr></thead><tbody>
+<tr><th>움직임</th><td>6개 방향 직선만. 회전, 나사 풀기, 로봇과 gripper, 힘은 다루지 않는다.</td></tr>
+<tr><th>표본</th><td>CAD 16종. 추가 실험 180회는 12종의 반복이지 CAD 180종이 아니다. CAD별 비교의 표본은 12쌍이다.</td></tr>
+<tr><th>천장 효과</th><td>추가 실험은 A도 36/36 성공해, SKILL.md가 성공률을 올릴 여지가 없었다.</td></tr>
+<tr><th>경험의 출처</th><td>조립체별 SKILL.md는 A, B, C 기록 중 가장 좋은 순서를 쓴다. 그래서 2차 B의 이득이 모두 B 자신의 경험에서 온 것은 아니다.</td></tr>
+<tr><th>실패 기록</th><td>모든 평가 CAD에 1차 성공이 있었다. 성공 기록이 없을 때의 효과는 시험하지 못했다.</td></tr>
+<tr><th>CAD 선정</th><td>collider를 준비할 수 있고 완전 분해 경로가 있는 CAD만 남았다.</td></tr>
+</tbody></table></div>
+<h3>9-3. 예상 질문과 답</h3>
+<div class="qa"><h4>기록된 순서를 재생하기만 하면 되지 않나? LLM이 왜 필요한가?</h4><p>2차 시도만 보면 그럴 가능성이 크다. 96회 중 94회가 기록 순서 그대로였고 물리 검사는 같은 상태에서 같은 결과를 낸다. 다만 재생만 하는 대조 조건을 실험하지 않았다. LLM의 역할은 그 순서를 처음 찾는 1차 시도와, 기록이 거절될 때 이어서 탐색하는 데 있다. 두 번째 역할은 이번 평가에서 거의 쓰이지 않았다.</p></div>
+<div class="qa"><h4>LLM이 없는 탐색과 비교했나?</h4><p>하지 않았다. A도 LLM이 code를 쓴다. 같은 CAD에서 LLM 없는 DFS나 ASAP을 돌리려면 새 실험이 필요하다.</p></div>
+<div class="qa"><h4>collider는 실제 물체와 얼마나 같은가?</h4><p>CAD 형상과는 표본점에서 최대 0.73 mm 차이다. 실제 물체와의 차이는 재지 않았다. 크기, 밀도, 마찰이 가정값이다.</p></div>
+<div class="qa"><h4>왜 S5가 불승인인데 추가 실험에 썼나?</h4><p>최신 버전의 반복 안정성을 보려고 결과를 보기 전에 골랐다. 불승인 사실은 결과와 함께 공개한다.</p></div>
+<div class="qa"><h4>영상은 실제 실험인가?</h4><p>로봇 실험이 아니라 저장된 simulation 상태를 다시 그린 것이다. 무너지는 두 장면은 저장되지 않아 같은 code로 다시 계산했고, 저장된 판정 수치와 같다.</p></div>
+<div class="qa"><h4>현장에 쓸 수 있나?</h4><p>같은 제품이 반복해서 들어오는 재제조·정비에서 쓸 수 있다고 제안하지만, 실험으로 확인하지 않았다.</p></div>
+
+<h2 id="s10">10. 발표로 옮기기</h2>
+<p class="ans"><b>이 절의 답.</b> 이 보고서의 절 순서를 그대로 슬라이드로 옮길 수 있다. 어느 실험을 주 결과로 쓸지는 아직 정하지 않았으므로, 결과 슬라이드 두 장은 나중에 채운다.</p>
+<h3>10-1. 교수님 피드백(2026-11-23)과 이 보고서</h3>
+<div class="tw"><table><thead><tr><th>피드백</th><th>이 보고서에서 답한 곳</th></tr></thead><tbody>
+<tr><th>1. 실험 영상이나 GIF</th><td>@verdict, @collapse, @compare, @hard (움직이는 그림 4개)</td></tr>
+<tr><th>2. 기존 planner와 차이</th><td>2절(기존 방식 세 가지), 3절(비교표)</td></tr>
+<tr><th>3. 아무것도 모르는 청중 기준</th><td>용어 표, 1절부터 예시 조립체 하나로 설명, 절마다 발표 문장</td></tr>
+<tr><th>4. collider 수준</th><td>4절. @hull, @ratio, @err과 판정 기준값</td></tr>
+<tr><th>5. 눈으로 보는 증거</th><td>그림 %%NFIG%%개. 주장마다 그림, diagram, 표 중 하나</td></tr>
+<tr><th>6. SKILL.md 상세</th><td>5절. 범용과 조립체별의 섹션별 역할, 만드는 과정, 쓰였다는 증거. "부품별"은 조립체별로 이해했다.</td></tr>
+</tbody></table></div>
+<h3>10-2. 슬라이드 초안 (15장)</h3>
+<div class="tw"><table><thead><tr><th class="n">장</th><th>슬라이드가 말할 것</th><th>보고서</th><th>쓸 그림</th></tr></thead><tbody>
+<tr><td class="n">1</td><th>표지</th><td></td><td></td></tr>
+<tr><td class="n">2</td><th>분해는 순서를 틀리면 걸리거나 무너진다</th><td>1절</td><td>@verdict, @collapse</td></tr>
+<tr><td class="n">3</td><th>disassembly planner는 순서를 찾아 주는 프로그램이다</th><td>2-1</td><td>@loop</td></tr>
+<tr><td class="n">4</td><th>기존 planner는 세 가지 방식이 있다</th><td>2-2</td><td>@three, @tree</td></tr>
+<tr><td class="n">5</td><th>우리는 경험을 텍스트 파일에 남긴다</th><td>2-3, 3절</td><td>@memory</td></tr>
+<tr><td class="n">6</td><th>행동마다 물리 검사를 한다</th><td>4-1</td><td>@check</td></tr>
+<tr><td class="n">7</td><th>collider는 축 구멍이 살아 있을 만큼 정밀하다</th><td>4-2~4-6</td><td>@hull, @ratio</td></tr>
+<tr><td class="n">8</td><th>SKILL.md는 절차를 적은 파일이다</th><td>5-1, 5-2</td><td>@deliver</td></tr>
+<tr><td class="n">9</td><th>범용 SKILL.md의 섹션별 역할</th><td>5-3</td><td>@skillbars, @make5</td></tr>
+<tr><td class="n">10</td><th>조립체별 SKILL.md의 섹션별 역할</th><td>5-4, 5-5</td><td>@maken</td></tr>
+<tr><td class="n">11</td><th>A·B·C로 두 효과를 나눠 본다</th><td>6절</td><td>@abc, @timeline</td></tr>
+<tr><td class="n">12</td><th>실험 설계와 S5 불승인 공개</th><td>7절, 8-5</td><td>@gal, @protocol</td></tr>
+<tr><td class="n">13</td><th>결과 ① 같은 조립체</th><td>8-1</td><td>@compare, @strip 또는 제출 실험 표</td></tr>
+<tr><td class="n">14</td><th>결과 ② 처음 보는 조립체와 비용</th><td>8-2~8-4</td><td>@dumbab, @tok</td></tr>
+<tr><td class="n">15</td><th>말할 수 있는 것과 없는 것</th><td>9절</td><td>9-1 표</td></tr>
+</tbody></table></div>
+<p>정리하면, 분해가 어려운 이유(1절)에서 planner의 필요(2절)가 나오고, 기존 planner가 경험을 저장하는 방법을 우리가 바꾼 것(3절)이 SKILL.md(5절)다. 물리 검사(4절)가 그 판정을 맡고, A·B·C(6절)와 두 실험(7절)이 효과를 재며, 결과(8절)가 말할 수 있는 범위(9절)를 정한다.</p>
+
+<h3>출처와 사용 조건</h3>
+<ul>
+<li><b>기록:</b> <a href="../../disassembly_repair_v7_3/analysis/EVALUATION_RESULTS.md">제출 실험 결과</a>, <a href="../../disassembly_repair_v7_3/analysis/VALIDATION_RESULTS.md">개발 검증</a>, <a href="../../disassembly_repair_v7_4/analysis/EVALUATION_RESULTS.md">추가 실험 결과</a>, <a href="../../disassembly_repair_v7_4/analysis/RESULT_TABLES.md">추가 실험 표</a>, 에피소드별 <code>result.json</code></li>
+<li><b>code:</b> <a href="../../disassembly_real_v3/simulator.py">물리 검사</a>, <a href="../../disassembly_real_v3/source_collision.py">경로 충돌</a>, <a href="../../disassembly_repair_v7_4/data_tools/convert_cad.py">collider 준비</a>, <a href="../../disassembly_repair_v7_4/skill_writer.py">SKILL.md 작성</a>, <a href="../../disassembly_repair_v7_4/actors.py">모델 호출</a></li>
+<li><b>이번에 새로 계산한 것:</b> 무너지는 두 장면의 1.5초 재계산, 바퀴 단면 비교, 부품별 부피 비율, 2차 시도와 Recorded sequence의 일치 횟수. 모두 저장된 파일을 읽어 계산했고 LLM을 부르지 않았다. 원본 실험 파일은 바꾸지 않았다.</li>
+<li><b>논문:</b> Tian et al., "ASAP", ICRA 2024 (arXiv 2309.16909, 방법·실험·한계 절 확인). Guo et al., IEEE/CAA JAS 8(7), 2021 (앞부분의 분류까지 확인). Erdogan et al., Front. Robot. AI 13:1727433, 2026 (초록·서론·2절·Figure 1 확인, CC BY). Lu et al., "ASPIRE", arXiv 2607.00272, 2026 (초록·§5 확인).</li>
+<li><b>CAD:</b> ASAP 데이터셋(MIT License, Copyright 2024 Yunsheng Tian). 데이터셋 폴더에 함께 있는 Fusion 360 Gallery Dataset License는 비상업 연구 목적의 사용을 허용한다. 발표와 공개 전에 출처 표기와 사용 조건을 다시 확인한다.</li>
+</ul>

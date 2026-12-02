@@ -1,0 +1,124 @@
+<h2 id="s4">4. 물리 검사와 collider: 어느 수준으로 충돌을 계산하는가</h2>
+<p class="ans"><b>이 절의 답.</b> 경로 충돌은 원본 mesh로, 안정성은 convex hull 묶음으로 계산한다. 형상은 원본에 아주 가깝다(표본점에서 최대 0.73 mm 차이). 그러나 통과 기준값을 바꿨을 때 판정이 얼마나 바뀌는지는 아직 재지 않았다.</p>
+<p>우리 planner도 행동마다 ② 가능한지 확인해야 한다. 이 절은 그 확인을 맡는 물리 검사를 설명한다.</p>
+<h3>4-1. 물리 검사 1회에서 일어나는 일</h3>
+<figure id="check">%%svg:check_flow%%<figcaption><b>그림 ##. 물리 검사 1회.</b> 경로 충돌 검사를 통과해야 안정성 검사를 한다. 둘 다 통과하면 부품을 제거하고, 1.5초 뒤의 자세를 다음 상태로 쓴다.</figcaption></figure>
+<h3>4-2. collider를 두 가지로 쓰는 이유</h3>
+<p>경로 충돌 검사는 "겹치는가"만 알면 되므로 원본 삼각형 mesh를 그대로 쓴다. 안정성 검사는 부품이 서로 밀고 받치는 힘을 계산해야 한다. MuJoCo는 이 계산에 볼록한 형상을 쓰므로, 오목한 부품을 여러 convex hull로 나눈다.</p>
+<div class="tw"><table><thead><tr><th>항목</th><th>경로 충돌 검사</th><th>안정성 검사</th></tr></thead><tbody>
+<tr><th>형상</th><td>원본 삼각형 mesh. 단순화하지 않음</td><td>볼록한 부품은 hull 1개. 나머지는 CoACD로 나눈 hull 묶음</td></tr>
+<tr><th>계산 도구</th><td>FCL BVH(겹치는 삼각형을 빨리 찾는 구조) + 파고든 깊이 계산</td><td>MuJoCo. 1.5초를 2 ms 간격 750 step으로 계산</td></tr>
+<tr><th>정밀도 설정</th><td>위치 간격 1 mm 이하, 허용 침투 0.2 mm, 바닥도 검사</td><td>CoACD threshold 0.005(패키지 기본값 0.05의 1/10), hull 개수 제한 없음</td></tr>
+<tr><th>규모 (추가 실험, 부품 72개)</th><td>삼각형 280,728개</td><td>hull 23,723개. 부품당 중앙값 148.5개, 최대 2,162개</td></tr>
+<tr><th>규모 (제출 실험, 부품 38개)</th><td>삼각형 134,142개</td><td>hull 3,860개</td></tr>
+<tr><th>판정이 불확실할 때</th><td colspan="2">깊이를 정하지 못한 겹침은 거절한다.</td></tr>
+</tbody></table></div>
+<figure id="sampling">%%svg:sampling%%<figcaption><b>그림 ##. 경로 충돌 검사의 표본 방식.</b> 정해진 간격과 점에서만 확인한다. 연속 충돌 검사(CCD)가 아니므로 1 mm보다 얇은 부분이 스쳐 가는 경우는 놓칠 수 있다.</figcaption></figure>
+<h3>4-3. 눈으로 보는 collider 수준</h3>
+<p>@hull에서 볼 것은 가운데 파란 원(차축)이다. 바퀴 구멍이 막히면 차축이 바퀴 속에 박힌 것으로 계산되어(빨간색) 조립된 상태부터 틀린다.</p>
+<figure id="hull"><div class="four">
+<div><img src="%%img:hull_src.png%%" alt="구멍과 살이 있는 원본 바퀴"><img src="%%img:sec_src.png%%" alt="원본 단면. 차축이 구멍에 들어맞음"><p class="cap"><b>원본 mesh</b><br>경로 충돌 검사가 쓰는 형상<br>차축과 겹침 0%</p></div>
+<div><img src="%%img:hull_box.png%%" alt="바퀴를 감싼 상자"><img src="%%img:sec_box.png%%" alt="상자 단면. 구멍이 막혀 차축과 겹침"><p class="cap"><b>상자 1개</b> (비교용)<br>부피 3.75배<br>차축과 겹침 100%</p></div>
+<div><img src="%%img:hull_hull.png%%" alt="바퀴를 감싼 원기둥 모양 convex hull"><img src="%%img:sec_hull.png%%" alt="convex hull 단면. 구멍이 막혀 차축과 겹침"><p class="cap"><b>convex hull 1개</b> (비교용)<br>부피 2.94배<br>차축과 겹침 100%</p></div>
+<div><img src="%%img:hull_coacd.png%%" alt="색이 다른 작은 조각 1,135개로 나뉜 바퀴"><img src="%%img:sec_coacd.png%%" alt="CoACD 단면. 구멍이 유지되어 차축이 들어맞음"><p class="cap"><b>CoACD hull 1,135개</b><br>안정성 검사가 쓰는 형상<br>차축과 겹침 0%</p></div>
+</div><figcaption><b>그림 ##. 바퀴 2의 충돌 형상 네 가지.</b> 위는 3차원 모양, 아래는 축 구멍을 지나는 단면이다. 회색은 부품, 주황은 실제로는 비어 있는데 채워진 곳, 파랑은 차축, 빨강은 차축과 겹친 곳이다. 이 단면에서 CoACD 묶음은 원본보다 0.05% 넓고 0.003% 모자란다. <code>asap_08183</code>의 실제 collider 파일로 이번에 계산해 그렸다.</figcaption></figure>
+<h3>4-4. 숫자로 보는 collider 수준</h3>
+<figure id="ratio">%%svg:ratio%%<figcaption><b>그림 ##. 볼록하지 않은 부품 50개의 부피 비율.</b> 추가 실험의 부품 72개 중 22개는 볼록해서 hull 1개로 충분하다. 나머지 50개에서 상자와 hull 1개는 실제보다 부피가 크지만, CoACD 묶음의 부피 합은 원본과 거의 같다(최대 1.009배). 점에 마우스를 올리면 부품별 값을 볼 수 있다.</figcaption></figure>
+<figure id="err">%%svg:errhist%%<figcaption><b>그림 ##. 부품 72개의 최대 어긋남.</b> 부품마다 정해진 표본점(모두 33,528개)에서 원본과 collider의 안팎이 다르면 표면까지 거리를 쟀다. 가장 큰 값은 0.73 mm이고 모두 기준 1 mm 안이다. 제출 실험(부품 38개, 표본점 17,898개)의 최댓값은 0.50 mm다. 표본 검사이므로 모든 점에서 같다는 증명은 아니다.</figcaption></figure>
+<h3>4-5. 판정이 기준값에 얼마나 가까웠는가</h3>
+<figure id="seg">%%svg:segbar%%<figcaption><b>그림 ##. 물리 검사 판정의 구성.</b> 두 실험의 모든 물리 검사다. 경로 충돌에는 바닥에만 걸린 것이 추가 실험 99회, 제출 실험 63회 들어 있다.</figcaption></figure>
+<ul>
+<li><b>경로 충돌은 대체로 분명했다.</b> 추가 실험에서 깊이가 기록된 충돌 1,051회 중 허용값을 0.1 mm 미만으로 넘은 것은 44회(4.2%)다.</li>
+<li><b>불안정 판정은 한 CAD가 기준값 근처에 몰려 있다.</b> 추가 실험의 불안정 117회 중 38회(32%)가 <code>asap_07711</code>에서 나왔다. 모두 이동 5.19 mm로 기준 5 mm를 조금 넘은 것이 유일한 이유다. 값은 5.186~5.195 mm이므로, 기준이 5.2 mm였다면 이 38회는 통과했을 것이다.</li>
+<li><b>처음부터 조금 겹친 CAD를 위한 규칙이 있다.</b> 1 mm 이하의 초기 겹침은 0.02 mm 넘게 깊어지지 않으면 허용한다. 두 실험의 모든 조건에 같게 적용했다.</li>
+</ul>
+<h3>4-6. 이 수준을 위해 치른 비용과 한계</h3>
+<ul>
+<li><b>CAD가 줄었다.</b> 이 수준의 collider를 준비하지 못해 빠진 CAD가 제출 실험 후보 92종 중 48종, 추가 실험에서 검토한 75종 중 30종이다. 제출 실험에서는 대부분 부품 1개의 CoACD 시간 제한(90초)을 넘긴 경우다. 평가 CAD가 나누기 쉬운 모양으로 치우쳤을 수 있다(해석).</li>
+<li><b>크기와 무게는 가정이다.</b> 원본 CAD에 실제 단위가 없어 가장 긴 변을 240 mm로 맞췄다. 밀도는 1,000 kg/m³, 마찰 계수는 0.5로 두었다.</li>
+<li><b>재지 않은 것:</b> CoACD threshold, 위치 간격, 허용값을 바꿨을 때 판정이 바뀌는 비율. 저장된 검사를 다시 판정하면 잴 수 있지만 아직 하지 않았다.</li>
+</ul>
+<p class="say"><b>발표 문장.</b> "바퀴의 축 구멍이 살아 있을 만큼 정밀한 collider를 썼습니다. 다만 통과 기준값에 대한 민감도는 아직 재지 않았습니다."</p>
+
+<h2 id="s5">5. SKILL.md: 무엇을 적고, 어떻게 만들고, 어떻게 쓰이는가</h2>
+<p class="ans"><b>이 절의 답.</b> 범용 SKILL.md는 처음 보는 조립체를 탐색하는 방법을, 조립체별 SKILL.md는 그 조립체에서 성공한 순서를 담는다. 섹션마다 읽는 쪽과 역할이 다르다.</p>
+<p>앞 절의 물리 검사는 비싸다. 헛된 검사를 줄이려고 이전 경험을 SKILL.md에 적어 LLM에 준다.</p>
+<h3>5-1. 왜 SKILL.md인가</h3>
+<p>사람은 해 본 일의 절차를 기억해 다음에 다시 쓴다. 이런 "어떻게 하는가"의 기억이 procedural memory다. LLM의 가중치를 다시 학습하는 대신 절차를 파일로 적어 두면, 모델을 바꾸지 않고도 다음 에피소드에 넘길 수 있고 사람이 읽고 고칠 수 있다.</p>
+<div class="tw"><table><thead><tr><th>항목</th><th>범용 SKILL.md (S5)</th><th>조립체별 SKILL.md</th></tr></thead><tbody>
+<tr><th>언제 쓰나</th><td>처음 보는 조립체</td><td>1차 기록이 있는 같은 조립체</td></tr>
+<tr><th>재료</th><td>개발용 CAD의 기록 55개, 물리 검사 3,611회의 집계</td><td>그 조립체의 1차 시도 기록 3개(A, B, C)</td></tr>
+<tr><th>작성자</th><td>gpt-6-luna(평가 모델과 같음)</td><td>설명은 gpt-6-luna, 순서는 host가 복사</td></tr>
+<tr><th>부품 번호</th><td>적지 못하게 검사한다</td><td>적는다</td></tr>
+<tr><th>개수</th><td>1개(13,324 bytes)</td><td>추가 실험 12개(CAD마다 1개, 중앙값 4,615 bytes). 제출 실험 8개(CAD 4종 × 범용 SKILL.md S3·S5)</td></tr>
+<tr><th>핵심 내용</th><td>탐색 규칙 9단계와 참고 code</td><td>성공한 (부품, 방향) 순서</td></tr>
+</tbody></table></div>
+<h3>5-2. LLM에 전달되는 과정</h3>
+<figure id="deliver">%%svg:deliver%%<figcaption><b>그림 ##. SKILL.md가 LLM에 전달되는 과정.</b> 먼저 목록만 주고, LLM이 요청하면 전문을 준다. 그래서 모델 호출은 B가 2회, A가 1회다(추가 실험 1차 시도의 중앙값). <code>asap_08183</code>의 B에서 prompt 크기는 1차 37,910 bytes, 2차 44,314 bytes였다.</figcaption></figure>
+<h3>5-3. 범용 SKILL.md의 섹션별 역할</h3>
+<div class="tw"><table><thead><tr><th>섹션 (분량)</th><th>역할</th><th>실제 문장(원문)과 뜻</th></tr></thead><tbody>
+<tr><th>name, description<br>(205 bytes)</th><td>목록에 보이는 이름과 소개. LLM이 처음 보는 유일한 정보다.</td><td><span class="q">discovers useful world-direction families, avoids repeated failures, and backtracks</span><br>쓸모 있는 방향을 찾고, 같은 실패를 피하고, 막히면 되돌아간다.</td></tr>
+<tr><th>Triggers<br>(655 bytes)</th><td>언제 쓰는지. 조립체별 SKILL.md가 있으면 그것을 먼저 쓰라는 우선순위도 적는다.</td><td><span class="q">Never infer geometry from a label name.</span><br>방향 라벨 이름만 보고 실제 방향을 짐작하지 않는다.</td></tr>
+<tr><th>Procedure<br>(3,121 bytes, 9단계)</th><td>탐색 규칙. 통하는 방향 찾기, 첫 성공 방향 우선, 같은 상태에서 거절된 행동 반복 금지, 3번 거절된 부품 미루기, 막히면 되돌아가기.</td><td><span class="q">Do not begin with down-family actions</span><br>아래 방향부터 시작하지 않는다. 개발 기록에서 아래 방향은 546회 모두 거절됐다.</td></tr>
+<tr><th>CODE application<br>(813 bytes)</th><td>B가 code를 쓸 때 지킬 점.</td><td><span class="q">defer parts with at least three current-state rejections</span><br>지금 상태에서 3번 이상 거절된 부품은 뒤로 미룬다.</td></tr>
+<tr><th>Reference implementation<br>(5,264 bytes)</th><td>B가 참고하는 Python code. LLM 없이도 실행할 수 있어 미리 시험한다.</td><td>방향을 위·옆·아래로 나누고 순위를 매겨 <code>api.remove()</code>를 부르는 code 전체.</td></tr>
+<tr><th>GRAPH_DFS application<br>(684 bytes)</th><td>C가 순위를 매길 때 지킬 점.</td><td><span class="q">prioritize the latest accepted family</span><br>마지막으로 통과한 방향을 앞에 둔다.</td></tr>
+<tr><th>Evidence<br>(1,837 bytes)</th><td>규칙의 근거 수치. 읽는 사람이 규칙을 믿을지 판단할 수 있다.</td><td><span class="q">73.3% of later acceptances were in the first accepted family</span><br>이후 통과의 73.3%가 처음 통과한 방향 묶음에서 나왔다(n = 531).</td></tr>
+<tr><th>Limits<br>(745 bytes)</th><td>믿으면 안 되는 범위.</td><td><span class="q">not controlled causal estimates or guarantees for an unseen assembly</span><br>인과를 밝힌 값이 아니고, 처음 보는 조립체에서 보장되지 않는다.</td></tr>
+</tbody></table></div>
+<p>규칙의 근거는 @evid처럼 기록을 집계한 값이다.</p>
+<figure id="evid">%%svg:evid%%<figcaption><b>그림 ##. 개발 기록에서 실제 방향별 통과율(%).</b> 위 888회, 옆 2,177회, 아래 546회 시도. 이 집계에서 "아래부터 시작하지 않는다"는 규칙이 나왔다. 출처: S5의 Evidence 섹션.</figcaption></figure>
+<h3>5-4. 조립체별 SKILL.md의 섹션별 역할</h3>
+<p>아래 예는 <code>asap_08183</code>의 조립체별 SKILL.md(6,063 bytes)다.</p>
+<div class="tw"><table><thead><tr><th>섹션 (분량)</th><th>역할</th><th>실제 문장(원문)과 뜻</th></tr></thead><tbody>
+<tr><th>Triggers (199 bytes)</th><td>같은 형상의 조립체일 때만 쓴다.</td><td><span class="q">only when the planner sees this same assembly geometry fingerprint</span></td></tr>
+<tr><th>Procedure (1,933 bytes)</th><td>기록된 순서를 먼저 쓰고, 거절되면 무엇을 할지 적는다.</td><td><span class="q">Start with the appended Recorded sequence.</span><br>붙어 있는 기록 순서부터 시작한다.</td></tr>
+<tr><th>CODE application (499 bytes)</th><td>B에게: 기록 순서를 code 앞부분에 넣는다.</td><td><span class="q">Try the appended sequence as the ordered candidate path.</span></td></tr>
+<tr><th>GRAPH_DFS application (477 bytes)</th><td>C에게: 기록 순서를 첫 가지로 둔다.</td><td><span class="q">Use the appended path as the first branch.</span></td></tr>
+<tr><th>Evidence (1,811 bytes)</th><td>1차 기록 3개의 성공 여부, 검사 수, 거절된 방향.</td><td><span class="q">A: 16 checks, 29 seconds.</span> <span class="q">B: 21 checks, 83 seconds</span></td></tr>
+<tr><th>Limits (414 bytes)</th><td>기록 3개로 알 수 없는 것.</td><td><span class="q">They do not identify exact blocker geometry, guarantee repeatability</span></td></tr>
+<tr><th>Recorded sequence (539 bytes)</th><td><b>핵심.</b> host가 가장 좋은 1차 기록의 순서를 그대로 복사한다. LLM은 고칠 수 없다.</td><td><span class="q">1. part `2` direction `+x`</span> <span class="q">2. part `5` direction `-x`</span> …<br>바퀴 2 → 5 → 4 → 3, 차축 0 → 1 순서.</td></tr>
+</tbody></table></div>
+<figure id="skillbars">%%svg:skillbars%%<figcaption><b>그림 ##. 섹션별 분량.</b> 범용은 참고 code(Reference implementation)가 가장 크고, 조립체별에는 참고 code가 없는 대신 Recorded sequence가 있다. 막대에 마우스를 올리면 분량을 볼 수 있다.</figcaption></figure>
+<h3>5-5. 만드는 과정</h3>
+<figure id="make5">%%svg:make_s5%%<figcaption><b>그림 ##. 범용 SKILL.md S5를 만드는 과정.</b> ④는 모델을 부르지 않는 시험이다. ⑤의 개발 검증은 ①~④에 쓰지 않은 CAD 4종에서 했다. 결과는 8-5절에 있다.</figcaption></figure>
+<figure id="maken">%%svg:make_note%%<figcaption><b>그림 ##. 조립체별 SKILL.md를 만드는 과정(<code>asap_08183</code>의 예).</b> 작성에는 모델 호출 1회와 14,643~16,074 token이 들었다(추가 실험 12개). Recorded sequence는 조건에 관계없이 가장 검사가 적은 성공 기록에서 온다. 추가 실험 12종에서 A 3종, B 6종, C 3종이었다.</figcaption></figure>
+<p>이전 버전 S3는 파일 2개다. 하나는 빠질 방향을 찾는 절차, 하나는 실패를 고치는 절차다. 언제 쓰는지, 진단, 번호 절차, 근거, 쓰지 않을 경우를 적은 섹션이 있다. 그러나 통과율 같은 집계 수치와 참고 code는 없다.</p>
+<h3>5-6. SKILL.md가 실제로 쓰였다는 증거</h3>
+<div class="two"><div><h4>B가 쓴 code (2차 시도, 앞부분)</h4><pre><code>def run(api):
+    recorded = [('2', '+x'), ('5', '-x'),
+                ('4', '-x'), ('3', '+x'),
+                ('0', '+x'), ('1', '+x')]
+    alternatives = [ ... ]</code></pre><p class="cap">Recorded sequence의 6개 행동이 그대로 들어갔다.</p></div><div><h4>C가 매긴 순위 (2차 시도, 앞부분)</h4><pre><code>"ordered_actions": [
+  {"part_id": "2", "direction": "+x"},
+  {"part_id": "5", "direction": "-x"},
+  {"part_id": "4", "direction": "-x"},
+  {"part_id": "3", "direction": "+x"}, ...</code></pre><p class="cap">같은 순서가 순위 맨 앞에 있다.</p></div></div>
+<div class="tw"><table><thead><tr><th>증거</th><th>값</th><th>해석</th></tr></thead><tbody>
+<tr><th>2차 시도의 검사가 Recorded sequence와 똑같은 에피소드</th><td>추가 실험 72회 중 71회, 제출 실험 24회 중 23회 (이번에 저장 기록에서 새로 셈)</td><td>2차 시도의 효과는 기록 순서의 재사용에서 온다.</td></tr>
+<tr><th>1차 B의 code와 Reference implementation의 유사도</th><td>중앙값 0.73(code 36개, 똑같은 것은 0개). SKILL.md가 없는 A는 0.32(44개)</td><td>B의 행동은 참고 code의 영향을 크게 받는다.</td></tr>
+<tr><th>1차 B의 검사 순서 반복 일치</th><td>CAD 12종 모두 3회가 같음. A는 0종, C는 1종</td><td>참고 code가 B의 흔들림을 줄였을 수 있다.</td></tr>
+</tbody></table></div>
+<p class="note">유사도는 Python <code>difflib</code>으로 잰 문자열 유사도다(0~1). LLM이 적은 document_plan은 LLM의 주장이며, 실제로 따랐다는 증명은 아니다.</p>
+<p class="say"><b>발표 문장.</b> "범용 SKILL.md는 처음 보는 조립체를 탐색하는 방법을, 조립체별 SKILL.md는 그 조립체에서 성공한 순서를 알려 줍니다."</p>
+
+<h2 id="s6">6. A·B·C 구조: SKILL.md의 효과와 구조의 효과를 나눠 본다</h2>
+<p class="ans"><b>이 절의 답.</b> A와 B를 비교하면 SKILL.md의 효과를, B와 C를 비교하면 LLM에게 무엇을 맡길지의 효과를 볼 수 있다. 모델, 예산, 물리 검사는 세 조건이 같다.</p>
+<figure id="abc">%%svg:abc%%<figcaption><b>그림 ##. 세 조건의 구조.</b> LLM은 그림을 보지 않는다. 부품의 위치·크기, 받침 관계, 방향 벡터, 지난 검사 결과를 JSON 텍스트로 받는다.</figcaption></figure>
+<p>LLM이 받는 입력의 실제 예는 다음과 같다(<code>asap_08183</code>의 처음 상태에서 일부).</p>
+<pre><code>"remaining_parts": [{"id": "2", "center": [-0.0329, -0.0762, 0.0149], "fixed": false,
+                     "allowed_directions": ["+x","-x","+y","-y","+z","-z"]}, ...]
+"support_edges":   [{"supporter": "1", "supported": "3"}, {"supporter": "1", "supported": "4"}, ...]
+"direction_vectors_world": {"+x": [-1.0, -0.001, 0.0], "-z": [0.0, -0.132, 0.991], ...}</code></pre>
+<p><code>support_edges</code>에는 차축 1이 바퀴 3·4를 받친다는 정보가 처음부터 있다. 그런데 1차 B의 code는 3회 모두 이 값을 읽지 않았고, 차축 1을 먼저 빼려다 3회 모두 4번씩 불안정으로 거절됐다. 범용 SKILL.md S5에도 이 값을 쓰는 규칙이 없다. 즉 S5를 개선할 여지가 남아 있다(해석).</p>
+<div class="tw"><table><thead><tr><th>항목</th><th>A</th><th>B</th><th>C</th></tr></thead><tbody>
+<tr><th>SKILL.md</th><td>없음</td><td>있음</td><td>B와 같은 파일</td></tr>
+<tr><th>LLM의 일</th><td>탐색 code 작성</td><td>SKILL.md를 읽고 탐색 code 작성</td><td>SKILL.md를 읽고 행동의 순위 작성</td></tr>
+<tr><th>탐색 방법을 정하는 쪽</th><td>LLM의 code</td><td>LLM의 code</td><td>host의 고정된 DFS</td></tr>
+<tr><th>다시 LLM을 부를 때</th><td colspan="2">code가 끝났는데 분해가 안 끝났을 때. 새 검사 없이 2번 연속 끝나면 중단</td><td>처음, 새로운 불안정이 나왔을 때, 같은 상태에서 거절이 쌓였을 때</td></tr>
+<tr><th>약점</th><td>매번 다른 code를 쓴다</td><td>code 오류가 나면 검사도 못 한다</td><td>token을 많이 쓴다</td></tr>
+</tbody></table></div>
+<p>C의 DFS는 막힌 행동을 conditional graph에 적는다. 이 graph는 "이 상태에서, 어느 부품의 어느 방향을, 무엇이 막았는가"를 기록한다. 상태가 바뀌면 같은 행동도 다시 시도할 수 있다.</p>
+<p>@timeline은 같은 조립체를 다섯 조건이 실제로 검사한 기록이다. 칸 하나가 물리 검사 1회다.</p>
+<figure id="timeline">%%svg:timeline%%<figcaption><b>그림 ##. <code>asap_08183</code>의 실제 검사 기록(각 조건 1회차).</b> 필요한 제거는 6개다. 1차 시도는 16~36회, 조립체별 SKILL.md를 쓴 2차 시도는 6회 만에 끝났다. 칸에 마우스를 올리면 부품과 방향을 볼 수 있다.</figcaption></figure>
+<p class="say"><b>발표 문장.</b> "B는 LLM이 탐색 전체를 code로 쓰고, C는 LLM이 우선순위만 정하고 탐색은 정해진 DFS가 맡습니다."</p>

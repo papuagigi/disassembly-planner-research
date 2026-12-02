@@ -1,0 +1,91 @@
+<header>
+<h1>LLM 기반 Disassembly Planner</h1>
+<p class="sub">분해에 실패한 경험을 SKILL.md로 남기면, 다음 분해가 나아지는가</p>
+<p class="meta">프로젝트 이해 보고서 · 2026-11-25 작성 · 이 연구를 처음 보는 사람을 위한 글이며 발표자료(PPT)의 바탕이다. 모든 수치와 장면은 저장된 code와 실험 기록에서 가져왔다. 이 보고서를 위해 LLM 실험을 새로 하지 않았다.</p>
+</header>
+<div class="summary"><dl>
+<dt>문제</dt><dd>여러 부품이 맞물린 조립체는 빼는 순서와 방향을 잘못 고르면 부품이 걸리거나 남은 구조가 무너진다.</dd>
+<dt>방법</dt><dd>LLM이 다음에 뺄 부품과 방향을 정하고, 물리 검사기가 통과와 거절을 판정한다. 경험은 모델 가중치가 아니라 <b>SKILL.md</b>라는 텍스트 파일에 남긴다.</dd>
+<dt>비교</dt><dd>SKILL.md 없이 code를 쓰는 구조(A), SKILL.md를 읽고 code를 쓰는 구조(B), SKILL.md를 읽고 행동 순위를 매기는 구조(C)를 비교한다.</dd>
+<dt>실험</dt><dd><b>제출 실험(v7.3)</b>: 9~11부품 CAD 4종, 56회. <b>추가 실험(v7.4)</b>: 5~7부품 CAD 12종, 180회.</dd>
+<dt>결과</dt><dd>같은 조립체를 다시 분해할 때 헛된 검사가 거의 사라졌다. 조립체별 SKILL.md를 쓴 2차 시도는 두 실험을 합쳐 96회 모두 성공했고, 그중 94회는 낭비 검사가 0회였다. 처음 보는 조립체에서는 SKILL.md의 효과가 일정하지 않았다.</dd>
+<dt>한계</dt><dd>직선 6방향 제거만 다루고, 실제 로봇 없이 simulation으로 검사했다. CAD는 16종, 모델은 1개다. 2차 시도의 성공은 대부분 <b>기록된 순서를 그대로 다시 쓴 결과</b>다.</dd>
+</dl></div>
+<nav class="flow" aria-label="목차"><a href="#s1">1 분해 문제</a><span>→</span><a href="#s2">2 기존 planner</a><span>→</span><a href="#s3">3 우리 planner의 차이</a><span>→</span><a href="#s4">4 물리 검사와 collider</a><span>→</span><a href="#s5">5 SKILL.md</a><span>→</span><a href="#s6">6 A·B·C 구조</a><span>→</span><a href="#s7">7 실험 설계</a><span>→</span><a href="#s8">8 결과</a><span>→</span><a href="#s9">9 해석과 한계</a><span>→</span><a href="#s10">10 발표로 옮기기</a></nav>
+
+<h3>이 보고서에서 쓰는 용어</h3>
+<div class="tw"><table><thead><tr><th>용어</th><th>뜻</th></tr></thead><tbody>
+<tr><th>조립체, 고정 부품</th><td>조립체는 여러 부품이 맞물린 CAD 모델 1개다. 고정 부품은 움직이지 않게 잡아 둔 부품 1개다.</td></tr>
+<tr><th>행동</th><td>(부품, 방향 라벨) 한 쌍. 예: (바퀴 2, +x). 방향 라벨은 6개다.</td></tr>
+<tr><th>물리 검사</th><td>행동 1개를 판정하는 계산 1회. 결과는 <b>통과</b>, <b>경로 충돌</b>, <b>불안정</b> 중 하나다. 경로 충돌과 불안정은 거절이다.</td></tr>
+<tr><th>에피소드</th><td>조립체 1개를 처음 상태에서 시작해 끝날 때까지 분해해 보는 시도 1회.</td></tr>
+<tr><th>1차 시도, 2차 시도</th><td>1차 시도는 처음 보는 조립체를 분해하는 에피소드다. 2차 시도는 1차 기록이 있는 같은 조립체를 처음 상태부터 다시 분해하는 에피소드다.</td></tr>
+<tr><th>낭비 검사 수</th><td>물리 검사 수 − 필요한 제거 수. 6개를 빼는 데 검사를 21회 했다면 15회다. 성공한 에피소드에서만 센다.</td></tr>
+<tr><th>SKILL.md</th><td>LLM이 읽는 절차 파일. 언제 쓰는지, 무엇을 하는지, 근거와 한계를 Markdown으로 적는다.</td></tr>
+<tr><th>범용 SKILL.md</th><td>처음 보는 조립체에 쓰는 SKILL.md. 여러 개발용 조립체의 기록에서 만든다. <b>S5</b>는 최신 버전(파일 1개), <b>S3</b>는 이전 버전(파일 2개)의 이름이다.</td></tr>
+<tr><th>조립체별 SKILL.md</th><td>조립체 1종 전용 SKILL.md. 그 조립체의 1차 시도 기록에서 만든다. 부품마다 만드는 파일이 아니다.</td></tr>
+<tr><th>procedural memory</th><td>"어떻게 하는가"에 관한 기억. 이 연구에서는 모델 가중치 밖에 SKILL.md로 둔다.</td></tr>
+<tr><th>host</th><td>LLM 밖에서 정해진 규칙대로 도는 우리 프로그램. code 실행, 물리 검사 호출, 기록을 맡는다.</td></tr>
+<tr><th>DFS</th><td>depth-first search. 한 길을 끝까지 따라가 보고, 막히면 직전 갈림길로 되돌아가는 탐색 방법.</td></tr>
+<tr><th>collider</th><td>충돌을 계산할 때 부품 대신 쓰는 형상. 실제 모양에 가까울수록 정밀하지만 계산이 느리다.</td></tr>
+<tr><th>convex hull, CoACD</th><td>convex hull은 부품을 감싸는 가장 작은 볼록 형상이다. CoACD는 오목한 부품을 여러 convex hull로 나누는 도구다.</td></tr>
+</tbody></table></div>
+
+<h2 id="s1">1. 분해 문제: 순서를 잘못 고르면 걸리거나 무너진다</h2>
+<p class="ans"><b>이 절의 답.</b> 분해 계획은 어느 부품을, 어느 방향으로, 어떤 순서로 뺄지 정하는 일이다. 순서가 틀리면 부품이 걸리거나 남은 부품이 떨어진다.</p>
+<h3>1-1. 무엇을 푸는가</h3>
+<p>이 보고서는 장난감 자동차 모양의 CAD(<code>asap_08183</code>, 추가 실험의 CAD)를 예로 쓴다. 부품은 7개다. 차체 6을 고정하고 나머지 6개를 모두 빼면 성공이다. @exploded의 왼쪽은 부품을 벌려 놓은 모습이고, 오른쪽은 방향 라벨 6개다.</p>
+<figure id="exploded"><div class="two"><div><img src="%%img:car_exploded.png%%" alt="차체에서 바퀴 4개와 차축 2개를 떼어 놓은 분해도"><p class="cap"><b>부품 7개</b> · 차체 6은 고정 부품</p></div><div><img src="%%img:car_axes.png%%" alt="조립된 자동차 위에 표시한 6개 방향 라벨"><p class="cap"><b>방향 라벨 6개</b> · 이 CAD는 +z가 아래, −z가 위</p></div></div>
+<figcaption><b>그림 ##. 예시 조립체와 행동의 방향.</b> CAD에는 부품 번호만 있다. 차축, 바퀴, 차체는 모양을 보고 붙인 이름이다. 방향 라벨은 CAD 좌표계의 이름이라서 실제 방향과 다를 수 있다. 우리 code로 그린 장면.</figcaption></figure>
+<h3>1-2. 왜 어려운가</h3>
+<p>어려움은 세 가지다. @verdict에서 같은 조립체에 세 행동을 시도한 결과를 볼 수 있다.</p>
+<figure id="verdict"><img src="%%img:verdict.gif%%" alt="바퀴 2를 옆으로 빼면 통과, 위로 빼면 차축에 충돌, 차축 1을 먼저 빼면 바퀴 3과 4가 떨어지는 장면"><figcaption><b>그림 ##. 물리 검사의 세 판정 (움직이는 그림).</b> ① 2차 시도 B의 검사 1, ② 1차 시도 B의 검사 3, ③ 1차 시도 B의 검사 8(차축 0을 이미 뺀 상태)이다. ③의 떨어지는 장면은 저장되지 않아 같은 code로 다시 계산했다. 다시 계산한 최대 이동 22.7 mm는 저장값과 소수점 끝자리까지 같다. 실제 로봇 실험이 아니라 simulation이다.</figcaption></figure>
+<div class="tw"><table><thead><tr><th>어려움</th><th>구체적인 내용</th></tr></thead><tbody>
+<tr><th>걸린다</th><td>바퀴 2는 처음에 위로 빠지지 않는다. 차축 0에 걸린다. 그러나 차축 0을 먼저 빼면 위로도 빠진다(1차 C의 기록). 무엇이 막는지는 앞에서 무엇을 뺐는지에 따라 바뀐다.</td></tr>
+<tr><th>무너진다</th><td>차축 0을 뺀 상태에서 차축 1은 걸리지 않고 빠진다. 그러나 바퀴 3·4를 받치던 부품이어서 두 바퀴가 떨어진다. 바퀴를 먼저 빼야 한다.</td></tr>
+<tr><th>검사가 비싸다</th><td>개발 기록 3,611회에서 검사 1회의 시간 중앙값은 경로 충돌 2.12초, 통과 3.76초, 불안정 19.61초다. 부품 6개와 방향 6개의 순서·방향 조합은 <span class="nb">6! × 6⁶ = 33,592,320가지</span>(막힘을 고려하지 않은 상한)라서 모두 해 볼 수 없다.</td></tr>
+</tbody></table></div>
+<p>@collapse는 순서를 잘못 골랐을 때 크게 무너지는 예다. 벽 틀(부품 0)을 먼저 빼면 문짝 두 개가 받침을 잃는다.</p>
+<figure id="collapse"><img class="sm" src="%%img:collapse.gif%%" alt="틀을 빼자 문짝 두 개가 넘어지는 장면"><figcaption><b>그림 ##. 불안정 판정의 예 (움직이는 그림).</b> <code>asap_07714</code>(5부품, 추가 실험), 1차 시도 B의 검사 11. 저장값과 다시 계산한 값은 최대 이동 210.6 mm, 최대 회전 93.1°로 같다. 공중에 남은 작은 고리가 고정 부품이다.</figcaption></figure>
+<p class="say"><b>발표 문장.</b> "분해는 조립의 역순처럼 보이지만, 순서를 하나만 틀려도 부품이 걸리거나 남은 구조가 무너집니다."</p>
+<p class="next">그래서 순서를 미리 찾아 주는 프로그램이 필요하다. 다음 절은 그 프로그램인 disassembly planner를 설명한다.</p>
+
+<h2 id="s2">2. 기존 disassembly planner: 세 가지 방식</h2>
+<p class="ans"><b>이 절의 답.</b> disassembly planner는 조립체를 받아 분해 순서를 내는 프로그램이다. 기존 방식은 관계 모델의 최적화, 물리 simulation을 쓰는 탐색, LLM을 쓰는 계획으로 나눌 수 있다.</p>
+<h3>2-1. disassembly planner란 무엇인가</h3>
+<p>입력은 조립체, 출력은 (부품, 방향)의 목록이다. 이 문제를 학계에서는 disassembly sequence planning이라고 부른다. @loop에서 볼 것은 ①, ②, ④이다. planner들은 이 세 곳의 방법이 서로 다르다.</p>
+<figure id="loop">%%svg:planner_loop%%<figcaption><b>그림 ##. disassembly planner의 공통 흐름.</b> 행동을 고르고, 가능한지 확인하고, 상태를 바꾸는 일을 부품 1개가 남을 때까지 반복한다.</figcaption></figure>
+<h3>2-2. 기존 planner는 이 세 곳을 어떻게 하는가</h3>
+<div class="tw"><table><thead><tr><th>방식 (대표 연구)</th><th>① 다음 행동 선택</th><th>② 가능한지 확인</th><th>④ 경험 저장</th></tr></thead><tbody>
+<tr><th>관계 모델 최적화<br>(Guo et al., 2021 survey)</th><td>부품 관계를 graph, AND/OR graph, Petri net, matrix로 나타낸 뒤 수리계획이나 AI 탐색으로 좋은 순서를 찾는다.</td><td>관계 모델에 적힌 선후 관계로 확인한다.</td><td>관계 모델 자체</td></tr>
+<tr><th>물리 simulation + 탐색<br>(ASAP, Tian et al., 2024)</th><td>바깥쪽 부품 우선 규칙이나 학습한 GNN으로 부품을 고르고 DFS로 탐색한다.</td><td>simulation으로 부품에 힘을 가해 빠지는 길을 찾고, 중력 안정성을 확인한다.</td><td>GNN 가중치 (조립체 1,906개로 학습)</td></tr>
+<tr><th>LLM 계획<br>(Erdogan et al., 2026)</th><td>장면을 텍스트로 바꿔 같은 LLM에 seed를 바꿔 6번 묻고, 검증 LLM이 답을 하나로 합친다.</td><td>LLM 검증과 규칙 필터로 확인한다. 로봇 동작 단계에서 충돌을 따로 확인한다.</td><td>초록·서론·2절에서 확인하지 못함</td></tr>
+</tbody></table></div>
+<p>그림으로 보면 다음과 같다.</p>
+<figure id="three"><div class="two"><div class="rel">%%svg:relgraph%%<p class="cap"><b>(가) 관계 모델 최적화</b><br>사람이나 CAD 분석이 만든 선후 관계에서 순서를 계산한다.</p></div><div><img src="%%img:intent_fig1.jpg%%" alt="카메라 영상을 텍스트로 바꿔 여러 LLM과 검증 LLM에 전달하는 pipeline"><p class="cap"><b>(나) LLM 계획</b><br>여러 LLM 답을 검증 LLM이 합친 뒤 로봇 2대에 보낸다.</p></div></div><figcaption><b>그림 ##. 관계 모델 방식과 LLM 방식.</b> (가)는 설명용으로 직접 그렸다. 우리 기록에서 차축 1의 제거는 15회 통과했는데, 모두 바퀴 3·4가 빠진 뒤였다. (나) 출처: Erdogan et al., <i>Frontiers in Robotics and AI</i> 13:1727433 (2026) Figure 1, CC BY.</figcaption></figure>
+<figure id="tree">%%svg:tree%%<figcaption><b>그림 ##. 물리 simulation + 탐색 방식이 쓰는 분해 tree.</b> 남은 부품의 상태가 node이고 행동이 가지다. 초록 가지는 통과, 빨간 가지는 거절이다. <code>asap_08183</code> 1차 시도 B의 실제 기록(검사 21회 = 통과 6회 + 거절 15회)이다. 이 기록에서는 되돌아가는 일이 없었다. ASAP 논문 Figure 2와 같은 표현 방식을 썼다. 원래 그림은 재사용 허가가 없는 license라 넣지 않고 <a href="https://arxiv.org/html/2309.16909v2">논문</a>으로 연결한다.</figcaption></figure>
+<h3>2-3. 선행 연구가 남긴 질문</h3>
+<ul>
+<li><b>ASAP (§VI):</b> 풀지 못한 조립체를 나누면 탐색을 다 했지만 가능한 순서가 없는 경우가 50%, 물리 평가가 느린 경우가 45%, 제약이 엄격해 예산 안에 못 찾은 경우가 5%다. 즉 검사를 아끼는 것이 중요하다.</li>
+<li><b>ASPIRE (Lu et al., 2026, §5):</b> LLM이 로봇 code를 고치며 얻은 경험을 skill library로 쌓는 연구다. disassembly planner는 아니지만 경험을 파일로 남긴다는 점이 가깝다. 저자들은 최상위 LLM(Claude Opus 4.6)에 의존했고, 더 작거나 약한 LLM에서도 되는지는 확인하지 않았다고 적었다. library가 커지면 오래되거나 지나치게 구체적인 항목이 새 작업을 오도할 수 있다고도 적었다.</li>
+</ul>
+<p class="ans"><b>연구 질문.</b> 성능이 약한 LLM이라도, 분해에 실패하며 배운 절차를 SKILL.md로 남기면 같은 조립체나 다른 조립체를 다시 분해할 때 더 나아지는가?</p>
+<p class="say"><b>발표 문장.</b> "planner들은 다음 행동을 고르는 방법, 확인하는 방법, 경험을 저장하는 방법이 다릅니다. 저희는 이 중 경험을 저장하는 방법을 바꿨습니다."</p>
+
+<h2 id="s3">3. 우리 planner: 경험을 가중치가 아니라 텍스트 파일에 남긴다</h2>
+<p class="ans"><b>이 절의 답.</b> 가장 큰 차이는 두 가지다. 다음 행동을 LLM이 고르고, 경험을 사람이 읽을 수 있는 SKILL.md에 저장한다. 대신 움직임은 ASAP보다 단순하다.</p>
+<p>앞 절의 세 곳 가운데 우리가 바꾼 것은 ①과 ④이다. @memory에서 경험이 어디에 저장되는지 비교한다.</p>
+<figure id="memory">%%svg:memory_where%%<figcaption><b>그림 ##. 경험을 저장하는 위치.</b> ASAP은 학습한 가중치에, 이 연구는 SKILL.md에 경험을 둔다. 이 연구에서 모델 가중치는 바뀌지 않는다. ASAP 수치는 논문 §III-C, §V에서 가져왔다.</figcaption></figure>
+<div class="tw"><table><thead><tr><th>항목</th><th>ASAP (Tian et al., 2024)</th><th>이 연구</th></tr></thead><tbody>
+<tr><th>풀려는 문제</th><td>조립 순서. 분해 순서를 찾아 거꾸로 쓴다.</td><td>분해 순서</td></tr>
+<tr><th>다음 행동 선택</th><td>바깥쪽 우선 규칙 또는 GNN</td><td>LLM이 쓴 code(A·B) 또는 LLM이 매긴 순위(C)</td></tr>
+<tr><th>경험 저장</th><td>GNN 가중치</td><td>SKILL.md 텍스트</td></tr>
+<tr><th>빼는 움직임</th><td>simulation에서 힘을 가해 찾은 경로</td><td>6개 방향 직선. 회전은 없음</td></tr>
+<tr><th>잡아 주는 부품</th><td>최대 2·3·4개(실험 조건)</td><td>고정 부품 1개, 처음부터 끝까지 같음</td></tr>
+<tr><th>조립체 자세</th><td>안정한 자세 후보를 바꿔 가며 시도</td><td>자세 1개로 고정</td></tr>
+<tr><th>시험 규모</th><td>조립체 240개, 실제 로봇 시연 있음</td><td>CAD 16종(5~11부품), simulation만</td></tr>
+<tr><th>CAD 출처</th><td>ASAP 데이터셋</td><td>같은 ASAP 데이터셋에서 고른 CAD</td></tr>
+</tbody></table></div>
+<div class="two"><div class="tw"><table><thead><tr><th>새로 시도한 점</th></tr></thead><tbody><tr><td>분해 실패와 성공 기록을 SKILL.md로 바꿔 다시 쓴다.</td></tr><tr><td>reasoning을 낮춘 LLM(gpt-6-luna, reasoning low)으로 시험한다.</td></tr><tr><td>같은 SKILL.md를 code 생성(B)과 순위 매기기(C)에 넣어 구조를 비교한다.</td></tr></tbody></table></div><div class="tw"><table><thead><tr><th>ASAP보다 제한된 점</th></tr></thead><tbody><tr><td>회전이나 휘는 경로가 필요한 조립체는 다룰 수 없다.</td></tr><tr><td>부품을 바꿔 잡거나 자세를 바꿀 수 없다.</td></tr><tr><td>CAD 수가 적고 로봇 실험이 없다.</td></tr></tbody></table></div></div>
+<p class="note"><b>성공률을 나란히 비교하지 않는다.</b> ASAP의 성공률(예산 50회에서 51~70%, 400회에서 67~82%)과 이 연구의 성공률은 CAD, 검사 예산, 고정 부품 수가 모두 다르다. 같은 CAD에서 ASAP이나 LLM 없는 탐색을 돌린 적도 없다.</p>
+<p class="say"><b>발표 문장.</b> "기존 학습형 planner의 경험은 가중치 안에 있어 읽을 수 없습니다. 저희 planner의 경험은 사람이 읽고 고칠 수 있는 파일입니다."</p>
